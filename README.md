@@ -268,3 +268,52 @@ docker network rm backnet
 docker volume rm redis-data
 cd ..
 ```
+
+---
+
+# Bonus : `monapp` avec Docker Swarm
+
+Le fichier `compteur/docker-stack.yml` décrit toute l'application : `monapp`, Redis, le réseau et le volume.
+
+Si les conteneurs `web` et `redis` de l'atelier 2 tournent encore, les supprimer d'abord avec `docker rm -f web redis`.
+
+```powershell
+cd compteur
+docker swarm init
+docker stack deploy -c docker-stack.yml monapp
+docker service ls
+1..6 | ForEach-Object { curl.exe -s http://localhost:8080 }
+```
+
+![3 copies de monapp](captures/swarm.png)
+
+## Mes choix
+
+- **3 copies de `web`** : l'application reste disponible si une copie tombe, et Swarm répartit les visites.
+- **1 seule copie de Redis** : elle garde le compteur commun. Plusieurs copies indépendantes auraient chacune leur propre compteur.
+- **Redis placé sur un nœud manager** : son volume est local à une machine. Avec un seul manager, Redis retrouve toujours ses données.
+- **Image sur Docker Hub** (`rimameddeb/monapp:3.0`) : chaque machine du cluster peut la télécharger.
+- **Réseau `overlay`** : il peut relier des conteneurs placés sur plusieurs machines.
+- **Mise à jour une copie à la fois** (`parallelism: 1`) : les autres copies continuent de répondre.
+
+## Test de panne
+
+```powershell
+docker rm -f (docker ps -q --filter name=monapp_web | Select-Object -First 1)
+docker service ps monapp_web
+1..3 | ForEach-Object { curl.exe -s http://localhost:8080 }
+```
+
+Swarm a remplacé la copie supprimée, et le compteur a continué :
+
+![Copie remplacée](captures/swarm-panne.png)
+
+**Limite :** le test est fait sur une seule machine. Si elle s'arrête, tout s'arrête.
+
+Nettoyage :
+
+```powershell
+docker stack rm monapp
+docker swarm leave --force
+cd ..
+```
